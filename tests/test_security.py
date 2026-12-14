@@ -34,3 +34,17 @@ def test_filename_cannot_escape_upload_folder(app, client, tmp_path):
     _set_filename(app, 1, "../secret.txt")
     r = client.post("/contracts/1/extract")
     assert r.status_code == 400 and "db password" not in r.get_data(as_text=True)
+
+
+# B506: yaml.load with the full loader
+def test_config_cannot_run_code(tmp_path):
+    import pytest
+    import yaml
+
+    from app import load_config
+    marker = tmp_path / "pwned"
+    cfg = tmp_path / "evil.yaml"
+    cfg.write_text(f"x: !!python/object/apply:os.system ['touch {marker}']\n")
+    with pytest.raises(yaml.YAMLError):
+        load_config(cfg)
+    assert not marker.exists()

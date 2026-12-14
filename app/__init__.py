@@ -13,7 +13,7 @@ SECRET_KEY = "dev-secret-123"
 
 def load_config(path="config.yaml"):
     with open(path) as fh:
-        return yaml.load(fh, Loader=yaml.Loader)
+        return yaml.safe_load(fh)
 
 
 def hash_password(password: str) -> str:
