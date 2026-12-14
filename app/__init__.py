@@ -1,9 +1,8 @@
 """Contracts API: store contracts per client, extract their text, notify a webhook."""
 
 import hashlib
-import os
 import sqlite3
-import subprocess
+from pathlib import Path
 
 import requests
 import yaml
@@ -61,9 +60,13 @@ def create_app(config_path="config.yaml", **overrides):
         row = db().execute("SELECT filename FROM contracts WHERE id = ?", (contract_id,)).fetchone()
         if row is None:
             return jsonify(error="not found"), 404
-        path = os.path.join(app.config["upload_dir"], row["filename"])
-        out = subprocess.run(f"cat {path}", shell=True, capture_output=True, text=True)
-        return jsonify(text=out.stdout)
+        base = Path(app.config["upload_dir"]).resolve()
+        path = (base / row["filename"]).resolve()
+        if base not in path.parents:
+            return jsonify(error="invalid file"), 400
+        if not path.is_file():
+            return jsonify(error="file missing"), 404
+        return jsonify(text=path.read_text(encoding="utf-8", errors="replace"))
 
     @app.post("/webhooks/test")
     def test_webhook():
