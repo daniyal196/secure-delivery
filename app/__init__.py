@@ -133,4 +133,6 @@ def init_db(path):
 
 
 if __name__ == "__main__":
-    create_app().run(host="0.0.0.0", debug=True)
+    # Local development only. In production run behind gunicorn; the debugger
+    # stays off because it allows code execution from the browser.
+    create_app().run(host=os.environ.get("CONTRACTS_HOST", "127.0.0.1"), port=8000, debug=False)
