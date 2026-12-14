@@ -17,7 +17,7 @@ def app(tmp_path):
     ])
     conn.commit()
     conn.close()
-    return create_app(database=str(db), upload_dir=str(uploads))
+    return create_app(database=str(db), upload_dir=str(uploads), SECRET_KEY="t" * 32)
 
 
 @pytest.fixture

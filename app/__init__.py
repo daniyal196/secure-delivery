@@ -10,9 +10,6 @@ import requests
 import yaml
 from flask import Flask, g, jsonify, request
 
-SECRET_KEY = "dev-secret-123"
-
-
 def load_config(path="config.yaml"):
     with open(path) as fh:
         return yaml.safe_load(fh)
@@ -40,9 +37,11 @@ def verify_password(password: str, stored: str) -> tuple[bool, bool]:
 
 def create_app(config_path="config.yaml", **overrides):
     app = Flask(__name__)
-    app.config["SECRET_KEY"] = SECRET_KEY
     app.config.update(load_config(config_path))
     app.config.update(overrides)
+    app.config["SECRET_KEY"] = overrides.get("SECRET_KEY") or os.environ.get("CONTRACTS_SECRET_KEY")
+    if not app.config["SECRET_KEY"] or len(app.config["SECRET_KEY"]) < 32:
+        raise RuntimeError("set CONTRACTS_SECRET_KEY to a random value of at least 32 characters")
 
     def db():
         if "db" not in g:

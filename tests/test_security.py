@@ -76,3 +76,16 @@ def test_legacy_md5_user_can_log_in_once_and_is_upgraded(app, client):
     assert client.post("/login", json={"username": "bob", "password": "hunter2"}).status_code == 200
     assert _stored_hash(app, "bob").startswith("scrypt$")
     assert client.post("/login", json={"username": "bob", "password": "wrong"}).status_code == 401
+
+
+# B105: secret key in the source code
+def test_app_refuses_to_start_without_a_real_secret(monkeypatch):
+    import pytest
+
+    from app import create_app
+    monkeypatch.delenv("CONTRACTS_SECRET_KEY", raising=False)
+    with pytest.raises(RuntimeError):
+        create_app()
+    monkeypatch.setenv("CONTRACTS_SECRET_KEY", "short")
+    with pytest.raises(RuntimeError):
+        create_app()
