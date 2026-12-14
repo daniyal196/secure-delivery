@@ -48,3 +48,31 @@ def test_config_cannot_run_code(tmp_path):
     with pytest.raises(yaml.YAMLError):
         load_config(cfg)
     assert not marker.exists()
+
+
+# B324: unsalted MD5 password hashes
+def _stored_hash(app, username):
+    import sqlite3
+    conn = sqlite3.connect(app.config["database"])
+    h = conn.execute("SELECT password_hash FROM users WHERE username = ?", (username,)).fetchone()[0]
+    conn.close()
+    return h
+
+
+def test_passwords_are_salted_and_slow(app):
+    from app import hash_password
+    assert hash_password("same") != hash_password("same")
+    assert _stored_hash(app, "alice").startswith("scrypt$")
+
+
+def test_legacy_md5_user_can_log_in_once_and_is_upgraded(app, client):
+    import hashlib
+    import sqlite3
+    conn = sqlite3.connect(app.config["database"])
+    conn.execute("INSERT INTO users (username, password_hash) VALUES ('bob', ?)",
+                 (hashlib.md5(b"hunter2").hexdigest(),))
+    conn.commit()
+    conn.close()
+    assert client.post("/login", json={"username": "bob", "password": "hunter2"}).status_code == 200
+    assert _stored_hash(app, "bob").startswith("scrypt$")
+    assert client.post("/login", json={"username": "bob", "password": "wrong"}).status_code == 401

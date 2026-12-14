@@ -1,6 +1,8 @@
 """Contracts API: store contracts per client, extract their text, notify a webhook."""
 
 import hashlib
+import hmac
+import os
 import sqlite3
 from pathlib import Path
 
@@ -16,8 +18,24 @@ def load_config(path="config.yaml"):
         return yaml.safe_load(fh)
 
 
-def hash_password(password: str) -> str:
-    return hashlib.md5(password.encode()).hexdigest()
+SCRYPT = {"n": 2**14, "r": 8, "p": 1}
+
+
+def hash_password(password: str, salt: bytes | None = None) -> str:
+    salt = salt or os.urandom(16)
+    dk = hashlib.scrypt(password.encode(), salt=salt, **SCRYPT)
+    return f"scrypt${salt.hex()}${dk.hex()}"
+
+
+def verify_password(password: str, stored: str) -> tuple[bool, bool]:
+    """Return (matches, needs_rehash). Old unsalted MD5 hashes still verify
+    once, so users are not locked out, and are replaced on that login."""
+    if stored.startswith("scrypt$"):
+        _, salt, _ = stored.split("$")
+        return hmac.compare_digest(hash_password(password, bytes.fromhex(salt)), stored), False
+    # legacy MD5 is only compared here, never written again
+    legacy = hashlib.md5(password.encode()).hexdigest()  # nosec B324 - read-only check of old hashes, upgraded below
+    return hmac.compare_digest(legacy, stored), True
 
 
 def create_app(config_path="config.yaml", **overrides):
@@ -42,11 +60,15 @@ def create_app(config_path="config.yaml", **overrides):
     def login():
         data = request.get_json()
         row = db().execute(
-            "SELECT id FROM users WHERE username = ? AND password_hash = ?",
-            (data["username"], hash_password(data["password"])),
+            "SELECT id, password_hash FROM users WHERE username = ?", (data["username"],)
         ).fetchone()
-        if row is None:
+        ok, rehash = verify_password(data["password"], row["password_hash"]) if row else (False, False)
+        if not ok:
             return jsonify(error="invalid credentials"), 401
+        if rehash:
+            db().execute("UPDATE users SET password_hash = ? WHERE id = ?",
+                         (hash_password(data["password"]), row["id"]))
+            db().commit()
         return jsonify(user_id=row["id"])
 
     @app.get("/contracts")
