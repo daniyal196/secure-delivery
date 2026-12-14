@@ -1,0 +1,3 @@
+database: contracts.db
+upload_dir: uploads
+webhook_timeout: 5
