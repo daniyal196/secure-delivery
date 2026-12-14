@@ -30,7 +30,7 @@ data "aws_caller_identity" "current" {}
 # ---------------------------------------------------------------- bucket
 
 resource "aws_s3_bucket" "contracts" {
-  #checkov:skip=CKV_AWS_144:Cross-region replication not needed yet; versioning and backups cover recovery (see docs/register.md, R-07)
+  #checkov:skip=CKV_AWS_144:Cross-region replication not needed yet; versioning and backups cover recovery (accepted risk R-02 in docs/register.md)
   #checkov:skip=CKV2_AWS_62:No consumer for S3 event notifications yet
   bucket = "contracts-api-uploads"
 }

@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "The Flask key from the first commit. Removed and rotated in 219b703; it stays in history on purpose because this repo documents the fix."
+regexes = ['''dev-secret-123''']
