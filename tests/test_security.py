@@ -89,3 +89,43 @@ def test_app_refuses_to_start_without_a_real_secret(monkeypatch):
     monkeypatch.setenv("CONTRACTS_SECRET_KEY", "short")
     with pytest.raises(RuntimeError):
         create_app()
+
+
+# B501 (TLS checks off) and server-side request forgery through webhooks
+def _resolve_to(monkeypatch, ip):
+    import socket
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, 443))])
+
+
+def _fake_post(monkeypatch, calls):
+    import requests
+
+    class R:
+        status_code = 200
+    monkeypatch.setattr(requests, "post", lambda *a, **k: calls.append(k) or R())
+
+
+def test_webhook_rejects_plain_http(client, monkeypatch):
+    calls = []
+    _fake_post(monkeypatch, calls)
+    _resolve_to(monkeypatch, "93.184.215.14")
+    assert client.post("/webhooks/test", json={"url": "http://hooks.example.com/x"}).status_code == 400
+    assert calls == []
+
+
+def test_webhook_cannot_reach_cloud_metadata_or_internal_hosts(client, monkeypatch):
+    calls = []
+    _fake_post(monkeypatch, calls)
+    for ip in ("169.254.169.254", "127.0.0.1", "10.0.0.5"):
+        _resolve_to(monkeypatch, ip)
+        r = client.post("/webhooks/test", json={"url": "https://looks-public.example.com/hook"})
+        assert r.status_code == 400, ip
+    assert calls == []
+
+
+def test_webhook_to_public_https_host_verifies_tls(client, monkeypatch):
+    calls = []
+    _fake_post(monkeypatch, calls)
+    _resolve_to(monkeypatch, "93.184.215.14")
+    assert client.post("/webhooks/test", json={"url": "https://hooks.example.com/x"}).status_code == 200
+    assert calls and calls[0].get("verify", True) is True and calls[0]["allow_redirects"] is False

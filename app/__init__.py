@@ -2,8 +2,11 @@
 
 import hashlib
 import hmac
+import ipaddress
 import os
+import socket
 import sqlite3
+from urllib.parse import urlsplit
 from pathlib import Path
 
 import requests
@@ -33,6 +36,20 @@ def verify_password(password: str, stored: str) -> tuple[bool, bool]:
     # legacy MD5 is only compared here, never written again
     legacy = hashlib.md5(password.encode()).hexdigest()  # nosec B324 - read-only check of old hashes, upgraded below
     return hmac.compare_digest(legacy, stored), True
+
+
+def check_webhook_url(url: str) -> None:
+    """Allow only https URLs whose host resolves to public addresses, so a
+    webhook cannot be pointed at the cloud metadata service or the internal
+    network (SSRF)."""
+    parts = urlsplit(url)
+    if parts.scheme != "https" or not parts.hostname:
+        raise ValueError("webhook URL must start with https://")
+    infos = socket.getaddrinfo(parts.hostname, parts.port or 443, proto=socket.IPPROTO_TCP)
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if not ip.is_global:
+            raise ValueError(f"webhook host resolves to a non-public address ({ip})")
 
 
 def create_app(config_path="config.yaml", **overrides):
@@ -92,7 +109,12 @@ def create_app(config_path="config.yaml", **overrides):
     @app.post("/webhooks/test")
     def test_webhook():
         url = request.get_json()["url"]
-        r = requests.post(url, json={"event": "test"}, timeout=app.config["webhook_timeout"], verify=False)
+        try:
+            check_webhook_url(url)
+        except (ValueError, socket.gaierror) as e:
+            return jsonify(error=str(e)), 400
+        r = requests.post(url, json={"event": "test"}, timeout=app.config["webhook_timeout"],
+                          allow_redirects=False)
         return jsonify(status=r.status_code)
 
     return app
