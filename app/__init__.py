@@ -59,6 +59,8 @@ def create_app(config_path="config.yaml", **overrides):
     app.config["SECRET_KEY"] = overrides.get("SECRET_KEY") or os.environ.get("CONTRACTS_SECRET_KEY")
     if not app.config["SECRET_KEY"] or len(app.config["SECRET_KEY"]) < 32:
         raise RuntimeError("set CONTRACTS_SECRET_KEY to a random value of at least 32 characters")
+    # a missing or huge timeout lets one slow webhook tie up a worker
+    webhook_timeout = min(max(float(app.config.get("webhook_timeout") or 5), 1.0), 10.0)
 
     def db():
         if "db" not in g:
@@ -113,8 +115,7 @@ def create_app(config_path="config.yaml", **overrides):
             check_webhook_url(url)
         except (ValueError, socket.gaierror) as e:
             return jsonify(error=str(e)), 400
-        r = requests.post(url, json={"event": "test"}, timeout=app.config["webhook_timeout"],
-                          allow_redirects=False)
+        r = requests.post(url, json={"event": "test"}, timeout=webhook_timeout, allow_redirects=False)
         return jsonify(status=r.status_code)
 
     return app
