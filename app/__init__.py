@@ -43,8 +43,8 @@ def create_app(config_path="config.yaml", **overrides):
     def login():
         data = request.get_json()
         row = db().execute(
-            f"SELECT id FROM users WHERE username = '{data['username']}' "
-            f"AND password_hash = '{hash_password(data['password'])}'"
+            "SELECT id FROM users WHERE username = ? AND password_hash = ?",
+            (data["username"], hash_password(data["password"])),
         ).fetchone()
         if row is None:
             return jsonify(error="invalid credentials"), 401
@@ -53,7 +53,7 @@ def create_app(config_path="config.yaml", **overrides):
     @app.get("/contracts")
     def list_contracts():
         client = request.args.get("client", "")
-        rows = db().execute(f"SELECT id, client, title FROM contracts WHERE client = '{client}'").fetchall()
+        rows = db().execute("SELECT id, client, title FROM contracts WHERE client = ?", (client,)).fetchall()
         return jsonify([dict(r) for r in rows])
 
     @app.post("/contracts/<int:contract_id>/extract")
